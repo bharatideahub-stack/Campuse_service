@@ -1,0 +1,211 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  CUSTOMER
+  PROVIDER
+  BOTH
+}
+
+enum RequestStatus {
+  OPEN
+  BIDDING
+  ACCEPTED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum OrderStatus {
+  PENDING
+  ACCEPTED
+  PICKED_UP
+  IN_PROGRESS
+  DELIVERED
+  COMPLETED
+  CANCELLED
+}
+
+enum Category {
+  NOTES
+  PRINT
+  FOOD
+  RIDE
+  ERRANDS
+  TUTORING
+  LAUNDRY
+  OTHER
+}
+
+model User {
+  id            String    @id @default(cuid())
+  name          String
+  email         String    @unique
+  emailVerified DateTime?
+  image         String?
+  role          Role      @default(CUSTOMER)
+  isOnline      Boolean   @default(false)
+  rating        Float     @default(5.0)
+  totalRatings  Int       @default(0)
+  totalEarnings Float     @default(0)
+  bio           String?
+  phone         String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  // Auth
+  accounts Account[]
+  sessions Session[]
+  otps     OTP[]
+
+  // Service
+  requests      Request[]     @relation("CustomerRequests")
+  bids          Bid[]
+  ordersAsProvider Order[]   @relation("ProviderOrders")
+  ordersAsCustomer Order[]   @relation("CustomerOrders")
+  reviewsGiven  Review[]      @relation("ReviewsGiven")
+  reviewsReceived Review[]    @relation("ReviewsReceived")
+  messages      Message[]
+
+  @@map("users")
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@map("accounts")
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("sessions")
+}
+
+model OTP {
+  id        String   @id @default(cuid())
+  email     String
+  code      String
+  expiresAt DateTime
+  used      Boolean  @default(false)
+  createdAt DateTime @default(now())
+  user      User?    @relation(fields: [email], references: [email])
+
+  @@map("otps")
+}
+
+model Request {
+  id          String        @id @default(cuid())
+  title       String
+  description String
+  category    Category
+  budget      Float
+  isBidding   Boolean       @default(false)
+  status      RequestStatus @default(OPEN)
+  location    String?
+  imageUrl    String?
+  scheduledAt DateTime?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  createdById String
+  createdBy   User   @relation("CustomerRequests", fields: [createdById], references: [id])
+
+  bids  Bid[]
+  order Order?
+
+  @@map("requests")
+}
+
+model Bid {
+  id         String   @id @default(cuid())
+  price      Float
+  eta        String
+  message    String?
+  isAccepted Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  requestId  String
+  request    Request @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  providerId String
+  provider   User    @relation(fields: [providerId], references: [id])
+
+  @@map("bids")
+}
+
+model Order {
+  id          String      @id @default(cuid())
+  status      OrderStatus @default(PENDING)
+  startedAt   DateTime?
+  completedAt DateTime?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  requestId  String  @unique
+  request    Request @relation(fields: [requestId], references: [id])
+  providerId String
+  provider   User    @relation("ProviderOrders", fields: [providerId], references: [id])
+  customerId String
+  customer   User    @relation("CustomerOrders", fields: [customerId], references: [id])
+
+  messages Message[]
+  review   Review?
+
+  @@map("orders")
+}
+
+model Message {
+  id        String   @id @default(cuid())
+  content   String
+  createdAt DateTime @default(now())
+
+  orderId  String
+  order    Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  senderId String
+  sender   User   @relation(fields: [senderId], references: [id])
+
+  @@map("messages")
+}
+
+model Review {
+  id        String   @id @default(cuid())
+  rating    Int
+  comment   String?
+  createdAt DateTime @default(now())
+
+  orderId    String @unique
+  order      Order  @relation(fields: [orderId], references: [id])
+  reviewerId String
+  reviewer   User   @relation("ReviewsGiven", fields: [reviewerId], references: [id])
+  revieweeId String
+  reviewee   User   @relation("ReviewsReceived", fields: [revieweeId], references: [id])
+
+  @@map("reviews")
+}
